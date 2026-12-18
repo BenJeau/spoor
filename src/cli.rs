@@ -7,22 +7,25 @@ use crossterm::terminal::{disable_raw_mode, enable_raw_mode};
 use jiff::Timestamp;
 use owo_colors::OwoColorize;
 
-use crate::log_list::{Log, LogList, Operator};
+use crate::log_list::{Catalog, CatalogOperator, LogEndpoint, MergedLog};
 use crate::rfc6962::client::Client;
 
 struct State {
-    log_list: LogList,
+    catalog: Catalog,
     operator_index: usize,
     log_index: usize,
 }
 
 impl State {
-    fn operator(&self) -> &Operator {
-        &self.log_list.operators[self.operator_index]
+    fn operator(&self) -> &CatalogOperator {
+        &self.catalog.operators[self.operator_index]
     }
 
-    fn log(&self) -> &Log {
-        &self.operator().logs[self.log_index]
+    fn log(&self) -> (&MergedLog, &str) {
+        self.operator()
+            .rfc6962_logs()
+            .nth(self.log_index)
+            .expect("selected rfc6962 log")
     }
 }
 
@@ -38,15 +41,15 @@ enum Action {
 
 pub async fn launch_cli() -> Result<()> {
     print_banner();
-    println!("fetching log list...");
-    let log_list = LogList::get().await.context("fetching log list")?;
-    let operator_index = log_list
+    println!("fetching log lists...");
+    let catalog = Catalog::get().await.context("fetching log lists")?;
+    let operator_index = catalog
         .operators
         .iter()
-        .position(|operator| !operator.logs.is_empty())
-        .context("log list has no rfc6962 logs")?;
+        .position(|operator| operator.rfc6962_logs().next().is_some())
+        .context("combined catalog has no rfc6962 logs")?;
     let mut state = State {
-        log_list,
+        catalog,
         operator_index,
         log_index: 0,
     };
@@ -74,13 +77,13 @@ pub async fn launch_cli() -> Result<()> {
                 }
             }
             Action::TreeHead => {
-                let log = state.log();
-                report_err(tree_head(&client, &log.url, &log.common.key).await);
+                let (log, url) = state.log();
+                report_err(tree_head(&client, url, &log.key).await);
             }
             Action::Entries => {
                 if let Some((start, end)) = prompt(read_range()) {
-                    let url = state.log().url.clone();
-                    report_err(entries(&client, &url, start, end).await);
+                    let (_, url) = state.log();
+                    report_err(entries(&client, url, start, end).await);
                 }
             }
             Action::Unknown(key) => {
@@ -116,57 +119,76 @@ fn print_operators(state: &State) {
     println!("operators");
     let mut rfc6962_count = 0;
     let mut tiled_count = 0;
-    for (i, operator) in state.log_list.operators.iter().enumerate() {
+    for (i, operator) in state.catalog.operators.iter().enumerate() {
         let index = format!("{i:2}");
         let index = if i == state.operator_index {
             index.green().bold().to_string()
         } else {
             index.bold().to_string()
         };
+        let apple_alias = match (&operator.chrome_name, &operator.apple_name) {
+            (Some(chrome_name), Some(apple_name)) if chrome_name != apple_name => {
+                format!(" (apple: {apple_name})")
+            }
+            _ => String::new(),
+        };
         println!(
-            " {index}. {} {}",
-            operator.name,
+            " {index}. {}{} {}",
+            operator.name(),
+            apple_alias.dimmed(),
             operator.email.join(", ").dimmed().italic()
         );
-        rfc6962_count += operator.logs.len();
-        tiled_count += operator.tiled_logs.len();
+        for log in &operator.logs {
+            match log.endpoint {
+                LogEndpoint::Rfc6962 { .. } => rfc6962_count += 1,
+                LogEndpoint::Tiled { .. } => tiled_count += 1,
+            }
+        }
     }
     println!(
-        "loaded log list ({}) with {} operators, {rfc6962_count} rfc6962 logs, {tiled_count} tiled logs\n",
-        format!("v{}", state.log_list.version).bold(),
-        state.log_list.operators.len()
+        "loaded chrome v{} + apple v{} with {} operators, {rfc6962_count} rfc6962 logs, {tiled_count} tiled logs\n",
+        state.catalog.chrome.version.bold(),
+        state.catalog.apple.version.bold(),
+        state.catalog.operators.len()
     );
 }
 
 fn print_logs(state: &State) {
     let operator = state.operator();
-    println!("logs for {}", operator.name.dimmed().bold());
-    for (i, log) in operator.logs.iter().enumerate() {
+    println!("logs for {}", operator.name().dimmed().bold());
+    for (i, (log, url)) in operator.rfc6962_logs().enumerate() {
         let index = format!("{i:2}");
         let index = if i == state.log_index {
             index.green().bold().to_string()
         } else {
             index.bold().to_string()
         };
-        let description = log.common.description.as_deref().unwrap_or("");
-        println!(" {index}. {} {}", log.url, description.dimmed().italic());
+        let description = log.description().unwrap_or("");
+        println!(
+            " {index}. {} {} {}",
+            url,
+            description.dimmed().italic(),
+            log.sources().dimmed()
+        );
     }
 }
 
 fn print_selected_log(state: &State) {
+    let (_, url) = state.log();
     println!(
         "selected {} from {}",
-        state.log().url.dimmed().bold(),
-        state.operator().name.dimmed().bold()
+        url.dimmed().bold(),
+        state.operator().name().dimmed().bold()
     );
 }
 
 fn print_status(state: &State) {
+    let (_, url) = state.log();
     println!(
         "{} {} / {}",
         ">".blue().bold(),
-        state.operator().name.green().bold(),
-        log_label(&state.log().url).bright_green()
+        state.operator().name().green().bold(),
+        log_label(url).bright_green()
     );
 }
 
@@ -292,12 +314,12 @@ fn action(key: KeyEvent) -> Option<Action> {
 
 fn select_operator(state: &mut State, index: usize) -> Result<()> {
     let operator = state
-        .log_list
+        .catalog
         .operators
         .get(index)
         .with_context(|| format!("operator index {index} is out of range"))?;
-    if operator.logs.is_empty() {
-        bail!("{} has no rfc6962 logs", operator.name);
+    if operator.rfc6962_logs().next().is_none() {
+        bail!("{} has no rfc6962 logs", operator.name());
     }
     if index != state.operator_index {
         state.log_index = 0;
@@ -308,7 +330,7 @@ fn select_operator(state: &mut State, index: usize) -> Result<()> {
 }
 
 fn select_log(state: &mut State, index: usize) -> Result<()> {
-    let len = state.operator().logs.len();
+    let len = state.operator().rfc6962_logs().count();
     if index >= len {
         bail!("log index {index} is out of range ({len} available)");
     }
