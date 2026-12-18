@@ -1,3 +1,6 @@
+use std::collections::HashMap;
+use std::sync::Mutex;
+
 use anyhow::{Result, bail};
 use reqwest::StatusCode;
 
@@ -7,6 +10,7 @@ use crate::tiled::tile::{TILE_WIDTH, TileLeaf, data_tile_path, parse_data_tile};
 
 pub struct Client {
     http_client: reqwest::Client,
+    issuer_cache: Mutex<HashMap<[u8; 32], Certificate>>,
 }
 
 impl Client {
@@ -15,7 +19,10 @@ impl Client {
     }
 
     pub(crate) fn from_http(http_client: reqwest::Client) -> Self {
-        Self { http_client }
+        Self {
+            http_client,
+            issuer_cache: Mutex::new(HashMap::new()),
+        }
     }
 
     pub async fn get_checkpoint(&self, monitoring_url: &str) -> Result<Checkpoint> {
@@ -101,6 +108,16 @@ impl Client {
         monitoring_url: &str,
         fingerprint: &[u8; 32],
     ) -> Result<Certificate> {
+        if let Some(cached) = self
+            .issuer_cache
+            .lock()
+            .expect("issuer cache mutex poisoned")
+            .get(fingerprint)
+            .cloned()
+        {
+            return Ok(cached);
+        }
+
         let base_url = monitoring_url.trim_end_matches('/');
         let hex: String = fingerprint.iter().map(|b| format!("{b:02x}")).collect();
         let url = format!("{base_url}/issuer/{hex}");
@@ -112,7 +129,12 @@ impl Client {
             .error_for_status()?
             .bytes()
             .await?;
-        Certificate::from_der(&bytes)
+        let cert = Certificate::from_der(&bytes)?;
+        self.issuer_cache
+            .lock()
+            .expect("issuer cache mutex poisoned")
+            .insert(*fingerprint, cert.clone());
+        Ok(cert)
     }
 }
 

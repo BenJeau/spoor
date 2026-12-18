@@ -94,20 +94,41 @@ impl Client {
             }
             LogEndpoint::Tiled { monitoring_url, .. } => {
                 let cp = self.tiled.get_checkpoint(monitoring_url).await?;
-                let entries = self
+                let raw_entries = self
                     .tiled
                     .get_entries(monitoring_url, start, end, cp.tree_size)
                     .await?;
-                Ok(entries
-                    .into_iter()
-                    .map(|res| {
-                        res.map(|leaf| Entry {
-                            timestamp: leaf.timestamp,
-                            kind: leaf.kind,
-                            certificates: vec![leaf.certificate],
-                        })
-                    })
-                    .collect())
+                let mut entries = Vec::with_capacity(raw_entries.len());
+                for res in raw_entries {
+                    let entry = match res {
+                        Ok(leaf) => {
+                            let mut certificates =
+                                Vec::with_capacity(1 + leaf.issuer_fingerprints.len());
+                            certificates.push(leaf.certificate);
+                            let mut issuer_err = None;
+                            for fp in &leaf.issuer_fingerprints {
+                                match self.tiled.get_issuer(monitoring_url, fp).await {
+                                    Ok(cert) => certificates.push(cert),
+                                    Err(err) => {
+                                        issuer_err = Some(err);
+                                        break;
+                                    }
+                                }
+                            }
+                            match issuer_err {
+                                Some(err) => Err(err),
+                                None => Ok(Entry {
+                                    timestamp: leaf.timestamp,
+                                    kind: leaf.kind,
+                                    certificates,
+                                }),
+                            }
+                        }
+                        Err(err) => Err(err),
+                    };
+                    entries.push(entry);
+                }
+                Ok(entries)
             }
         }
     }

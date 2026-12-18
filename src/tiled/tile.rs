@@ -141,4 +141,48 @@ mod tests {
         let ext = [0x00, 0x00, 0x05, 0x00, 0x00, 0x01, 0x00, 0x02];
         assert_eq!(parse_leaf_index_extension(&ext).unwrap(), Some(65538));
     }
+
+    #[test]
+    fn parse_data_tile_and_hash_tile_fixtures() {
+        let data_tile = include_bytes!("../../tests/fixtures/tiled_data_000.bin");
+        let hash_tile = include_bytes!("../../tests/fixtures/tiled_hash_0_000.bin");
+
+        let leaves: Vec<TileLeaf> = parse_data_tile(data_tile)
+            .unwrap()
+            .into_iter()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(leaves.len(), TILE_WIDTH as usize);
+        assert_eq!(hash_tile.len(), leaves.len() * 32);
+
+        let mut x509_count = 0;
+        let mut precert_count = 0;
+        for (expected_idx, leaf) in leaves.iter().enumerate() {
+            match leaf.kind {
+                EntryKind::X509 => x509_count += 1,
+                EntryKind::Precert => precert_count += 1,
+            }
+            assert_eq!(leaf.leaf_index, Some(expected_idx as u64));
+            assert!(!leaf.certificate.issuer.is_empty());
+            assert!(!leaf.issuer_fingerprints.is_empty());
+        }
+        assert_eq!((x509_count, precert_count), (128, 128));
+
+        assert_eq!(leaves[0].kind, EntryKind::X509);
+        assert_eq!(leaves[0].timestamp.to_string(), "2025-08-22T00:03:02.263Z");
+        assert_eq!(leaves[0].certificate.serial, "10:67:e4:03:d6:7b:3d:17");
+        assert_eq!(
+            leaves[0].certificate.subject_alt_names,
+            [
+                "flowers-to-the-world.com",
+                "00.22.08.2025.letsencrypt_sycamore2026h2.flowers-to-the-world.com",
+            ]
+        );
+        assert_eq!(leaves[0].issuer_fingerprints.len(), 2);
+        assert_eq!(&leaves[0].issuer_fingerprints[0][..4], &[0xad, 0xb4, 0xa7, 0xe9]);
+
+        assert_eq!(leaves[255].kind, EntryKind::X509);
+        assert_eq!(leaves[255].timestamp.to_string(), "2025-09-01T16:03:19.517Z");
+        assert_eq!(leaves[255].certificate.serial, "00:f3:d9:86:f7:46:be:ec:4d");
+    }
 }

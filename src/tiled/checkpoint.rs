@@ -103,4 +103,19 @@ P+N93By5XPPd4sBsPTCZ6ZKOks7ib+v0sdtAfj0w0mM=
         assert_eq!(cp.signatures[1].name, cp.origin);
         assert_eq!(cp.signatures[1].key_id, [0xdd, 0x9c, 0xa1, 0x5a]);
     }
+
+    #[test]
+    fn parse_checkpoint_fixture() {
+        let raw = include_str!("../../tests/fixtures/tiled_checkpoint.txt");
+        let cp = Checkpoint::parse(raw).unwrap();
+        assert_eq!(cp.origin, "log.sycamore.ct.letsencrypt.org/2026h2");
+        assert_eq!(cp.tree_size, 1_149_155_170);
+        assert_eq!(cp.root_hash, "P+N93By5XPPd4sBsPTCZ6ZKOks7ib+v0sdtAfj0w0mM=");
+        assert_eq!(cp.signatures.len(), 4);
+        assert_eq!(cp.signatures[0].name, "grease.invalid");
+        assert_eq!(cp.signatures[1].name, cp.origin);
+        assert_eq!(cp.signatures[2].name, cp.origin);
+        assert_eq!(cp.signatures[3].name, cp.origin);
+        assert_eq!(cp.signatures[3].key_id, [0xae, 0xe6, 0x24, 0x13]);
+    }
 }

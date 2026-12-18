@@ -24,7 +24,7 @@ impl TryFrom<u16> for EntryKind {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Certificate {
     pub subject: String,
     pub subject_alt_names: Vec<String>,
