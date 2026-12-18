@@ -1,3 +1,5 @@
+use std::net::{Ipv4Addr, Ipv6Addr};
+
 use anyhow::Context;
 use jiff::Timestamp;
 use x509_parser::{certificate::X509Certificate, extensions::GeneralName};
@@ -58,24 +60,7 @@ impl Certificate {
             .map(|alt_names| {
                 alt_names
                     .iter()
-                    .flat_map(|alt_name| {
-                        alt_name.value.general_names.iter().map(|gn| match gn {
-                            GeneralName::RFC822Name(name) => name.to_string(),
-                            GeneralName::DNSName(name) => name.to_string(),
-                            GeneralName::IPAddress(ip) => ip
-                                .into_iter()
-                                .map(|part| part.to_string())
-                                .collect::<Vec<_>>()
-                                .join(","),
-                            GeneralName::URI(uri) => uri.to_string(),
-                            GeneralName::DirectoryName(name) => name.to_string(),
-                            GeneralName::RegisteredID(oid) => oid.to_string(),
-                            GeneralName::OtherName(..) => todo!(),
-                            GeneralName::X400Address(_) => todo!(),
-                            GeneralName::EDIPartyName(_) => todo!(),
-                            GeneralName::Invalid(_tag, _items) => todo!(),
-                        })
-                    })
+                    .flat_map(|alt_name| alt_name.value.general_names.iter().map(format_general_name))
                     .collect()
             })
             .unwrap_or_default();
@@ -111,11 +96,73 @@ impl Certificate {
     }
 }
 
+fn format_general_name(gn: &GeneralName<'_>) -> String {
+    match gn {
+        GeneralName::RFC822Name(name) => name.to_string(),
+        GeneralName::DNSName(name) => name.to_string(),
+        GeneralName::IPAddress(ip) => match ip.len() {
+            4 => Ipv4Addr::from(<[u8; 4]>::try_from(*ip).unwrap()).to_string(),
+            16 => Ipv6Addr::from(<[u8; 16]>::try_from(*ip).unwrap()).to_string(),
+            _ => format!("IPAddress({})", encode_hex(ip)),
+        },
+        GeneralName::URI(uri) => uri.to_string(),
+        GeneralName::DirectoryName(name) => name.to_string(),
+        GeneralName::RegisteredID(oid) => oid.to_string(),
+        GeneralName::OtherName(oid, value) => format!("OtherName({oid}, {})", encode_hex(value)),
+        GeneralName::X400Address(any) => format!("X400Address({})", encode_hex(any.data)),
+        GeneralName::EDIPartyName(any) => format!("EDIPartyName({})", encode_hex(any.data)),
+        GeneralName::Invalid(tag, data) => format!("Invalid(tag={}, {})", tag.0, encode_hex(data)),
+    }
+}
+
+fn encode_hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 #[cfg(test)]
 mod tests {
+    use x509_parser::der_parser::asn1_rs::{Any, Oid, Tag};
     use x509_parser::pem::Pem;
 
     use super::*;
+
+    #[test]
+    fn test_format_general_name_variants() {
+        assert_eq!(
+            format_general_name(&GeneralName::IPAddress(&[192, 0, 2, 1])),
+            "192.0.2.1"
+        );
+        assert_eq!(
+            format_general_name(&GeneralName::IPAddress(&[
+                0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1
+            ])),
+            "2001:db8::1"
+        );
+        assert_eq!(
+            format_general_name(&GeneralName::IPAddress(&[1, 2])),
+            "IPAddress(0102)"
+        );
+
+        let oid = Oid::from(&[1, 2, 840]).unwrap();
+        assert_eq!(
+            format_general_name(&GeneralName::OtherName(oid, &[0xde, 0xad])),
+            "OtherName(1.2.840, dead)"
+        );
+
+        let any = Any::from_tag_and_data(Tag(3), &[0xbe, 0xef]);
+        assert_eq!(
+            format_general_name(&GeneralName::X400Address(any.clone())),
+            "X400Address(beef)"
+        );
+        assert_eq!(
+            format_general_name(&GeneralName::EDIPartyName(any)),
+            "EDIPartyName(beef)"
+        );
+        assert_eq!(
+            format_general_name(&GeneralName::Invalid(Tag(2), &[0xff, 0x00])),
+            "Invalid(tag=2, ff00)"
+        );
+    }
 
     #[test]
     fn test_parsing_cert() {
