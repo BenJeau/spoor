@@ -195,22 +195,25 @@ impl CatalogOperator {
             .or(self.apple_name.as_deref())
             .unwrap_or("")
     }
+}
 
-    pub fn rfc6962_logs(&self) -> impl Iterator<Item = (&MergedLog, &str)> {
-        self.logs
-            .iter()
-            .filter_map(|log| Some((log, log.rfc6962_url()?)))
+impl LogEndpoint {
+    pub fn url(&self) -> &str {
+        match self {
+            LogEndpoint::Rfc6962 { url } => url,
+            LogEndpoint::Tiled { monitoring_url, .. } => monitoring_url,
+        }
+    }
+
+    pub fn kind(&self) -> &'static str {
+        match self {
+            LogEndpoint::Rfc6962 { .. } => "rfc6962",
+            LogEndpoint::Tiled { .. } => "tiled",
+        }
     }
 }
 
 impl MergedLog {
-    pub fn rfc6962_url(&self) -> Option<&str> {
-        match &self.endpoint {
-            LogEndpoint::Rfc6962 { url } => Some(url),
-            LogEndpoint::Tiled { .. } => None,
-        }
-    }
-
     pub fn description(&self) -> Option<&str> {
         self.chrome
             .as_ref()

@@ -1,10 +1,6 @@
 use serde::Deserialize;
-use std::time::Duration;
 
 use crate::rfc6962::log_entry::LogEntry;
-
-const REQUEST_TIMEOUT_SECS: u64 = 5;
-static APP_USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
 
 pub struct Client {
     http_client: reqwest::Client,
@@ -31,12 +27,11 @@ pub struct SignedTreeHead {
 
 impl Client {
     pub fn new() -> anyhow::Result<Self> {
-        Ok(Self {
-            http_client: reqwest::Client::builder()
-                .timeout(Duration::from_secs(REQUEST_TIMEOUT_SECS))
-                .user_agent(APP_USER_AGENT)
-                .build()?,
-        })
+        Ok(Self::from_http(crate::client::http_client()?))
+    }
+
+    pub(crate) fn from_http(http_client: reqwest::Client) -> Self {
+        Self { http_client }
     }
 
     pub async fn get_entries(

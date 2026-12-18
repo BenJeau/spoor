@@ -1,4 +1,7 @@
+mod certificate;
 mod cli;
+mod client;
+mod cursor;
 mod log_list;
 mod rfc6962;
 mod tiled;

@@ -1,29 +1,32 @@
+use anyhow::Context;
 use base64::{Engine, prelude::BASE64_STANDARD};
 
-use super::{Kind, certificate::Certificates, utils::bytes_to_u24};
+use crate::certificate::{Certificate, EntryKind};
+use crate::cursor::Cursor;
 
 #[derive(Debug)]
 pub struct ExtraData {
-    pub certificates: Certificates,
+    pub certificates: Vec<Certificate>,
 }
 
 impl ExtraData {
-    pub fn parse(data: String, log_entry_kind: Kind) -> anyhow::Result<Self> {
+    pub fn parse(data: String, log_entry_kind: EntryKind) -> anyhow::Result<Self> {
         let decoded_data = BASE64_STANDARD.decode(data)?;
-        let chain_length = bytes_to_u24(decoded_data[0..3].try_into()?) as usize;
-        let chain_buffer = &decoded_data[3..3 + chain_length];
+        let mut cursor = Cursor::new(&decoded_data);
 
         match log_entry_kind {
-            Kind::X509 => Ok(Self {
-                certificates: Certificates::parse_chain(chain_buffer)?,
-            }),
-            Kind::Precert => {
-                let extra_chain_buffer = &decoded_data[6 + chain_length..];
+            EntryKind::X509 => {
+                let chain_buffer = cursor.read_u24_vec().context("x509 certificate_chain")?;
+                Ok(Self {
+                    certificates: Certificate::parse_chain(chain_buffer)?,
+                })
+            }
+            EntryKind::Precert => {
+                let pre_cert = cursor.read_u24_vec().context("precert certificate")?;
+                let chain_buffer = cursor.read_u24_vec().context("precert certificate_chain")?;
 
-                let mut certificates = Certificates::parse(&chain_buffer)?;
-                certificates
-                    .0
-                    .extend(Certificates::parse_chain(extra_chain_buffer)?.0);
+                let mut certificates = vec![Certificate::from_der(pre_cert)?];
+                certificates.extend(Certificate::parse_chain(chain_buffer)?);
 
                 Ok(Self { certificates })
             }
@@ -41,11 +44,11 @@ mod tests {
 
     #[test]
     fn test_extra_data() {
-        let extra_data = ExtraData::parse(EXTRA_DATA.to_string(), Kind::Precert).unwrap();
+        let extra_data = ExtraData::parse(EXTRA_DATA.to_string(), EntryKind::Precert).unwrap();
 
-        assert_eq!(extra_data.certificates.0.len(), 4);
+        assert_eq!(extra_data.certificates.len(), 4);
 
-        let certificate = &extra_data.certificates.0[0];
+        let certificate = &extra_data.certificates[0];
         assert_eq!(certificate.subject, "");
         assert_eq!(certificate.subject_alt_names.len(), 1);
         assert_eq!(

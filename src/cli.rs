@@ -4,11 +4,10 @@ use std::str::FromStr;
 use anyhow::{Context, Result, bail};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use crossterm::terminal::{disable_raw_mode, enable_raw_mode};
-use jiff::Timestamp;
 use owo_colors::OwoColorize;
 
+use crate::client::Client;
 use crate::log_list::{Catalog, CatalogOperator, LogEndpoint, MergedLog};
-use crate::rfc6962::client::Client;
 
 struct State {
     catalog: Catalog,
@@ -21,11 +20,8 @@ impl State {
         &self.catalog.operators[self.operator_index]
     }
 
-    fn log(&self) -> (&MergedLog, &str) {
-        self.operator()
-            .rfc6962_logs()
-            .nth(self.log_index)
-            .expect("selected rfc6962 log")
+    fn log(&self) -> &MergedLog {
+        &self.operator().logs[self.log_index]
     }
 }
 
@@ -46,8 +42,8 @@ pub async fn launch_cli() -> Result<()> {
     let operator_index = catalog
         .operators
         .iter()
-        .position(|operator| operator.rfc6962_logs().next().is_some())
-        .context("combined catalog has no rfc6962 logs")?;
+        .position(|operator| !operator.logs.is_empty())
+        .context("combined catalog has no logs")?;
     let mut state = State {
         catalog,
         operator_index,
@@ -77,13 +73,13 @@ pub async fn launch_cli() -> Result<()> {
                 }
             }
             Action::TreeHead => {
-                let (log, url) = state.log();
-                report_err(tree_head(&client, url, &log.key).await);
+                let log = state.log();
+                report_err(tree_head(&client, &log.endpoint, &log.key).await);
             }
             Action::Entries => {
                 if let Some((start, end)) = prompt(read_range()) {
-                    let (_, url) = state.log();
-                    report_err(entries(&client, url, start, end).await);
+                    let log = state.log();
+                    report_err(entries(&client, &log.endpoint, start, end).await);
                 }
             }
             Action::Unknown(key) => {
@@ -156,7 +152,7 @@ fn print_operators(state: &State) {
 fn print_logs(state: &State) {
     let operator = state.operator();
     println!("logs for {}", operator.name().dimmed().bold());
-    for (i, (log, url)) in operator.rfc6962_logs().enumerate() {
+    for (i, log) in operator.logs.iter().enumerate() {
         let index = format!("{i:2}");
         let index = if i == state.log_index {
             index.green().bold().to_string()
@@ -165,8 +161,9 @@ fn print_logs(state: &State) {
         };
         let description = log.description().unwrap_or("");
         println!(
-            " {index}. {} {} {}",
-            url,
+            " {index}. [{}] {} {} {}",
+            log.endpoint.kind().cyan(),
+            log.endpoint.url(),
             description.dimmed().italic(),
             log.sources().dimmed()
         );
@@ -174,21 +171,19 @@ fn print_logs(state: &State) {
 }
 
 fn print_selected_log(state: &State) {
-    let (_, url) = state.log();
     println!(
         "selected {} from {}",
-        url.dimmed().bold(),
+        state.log().endpoint.url().dimmed().bold(),
         state.operator().name().dimmed().bold()
     );
 }
 
 fn print_status(state: &State) {
-    let (_, url) = state.log();
     println!(
         "{} {} / {}",
         ">".blue().bold(),
         state.operator().name().green().bold(),
-        log_label(url).bright_green()
+        log_label(state.log().endpoint.url()).bright_green()
     );
 }
 
@@ -205,31 +200,40 @@ fn print_help() {
     }
 }
 
-async fn tree_head(client: &Client, url: &str, key: &str) -> Result<()> {
-    println!("fetching signed tree head for log {}", key.dimmed().bold());
+async fn tree_head(client: &Client, endpoint: &LogEndpoint, key: &str) -> Result<()> {
+    println!("fetching tree head for log {}", key.dimmed().bold());
 
-    let sth = client
-        .get_signed_tree_head(url)
+    let head = client
+        .get_tree_head(endpoint)
         .await
-        .context("unable to retrieve the signed tree head")?;
-    let changed_at = Timestamp::from_millisecond(sth.timestamp)
-        .context("signed tree head has an invalid timestamp")?;
+        .context("unable to retrieve the tree head")?;
 
-    println!(
-        "tree size of {} {} - last change at {changed_at}",
-        sth.tree_size.bold(),
-        sth.tree_head_signature.italic().dimmed(),
-    );
+    match head.timestamp {
+        Some(changed_at) => println!(
+            "tree size of {} {} - last change at {changed_at}",
+            head.tree_size.bold(),
+            head.signature
+                .as_deref()
+                .unwrap_or(&head.root_hash)
+                .italic()
+                .dimmed(),
+        ),
+        None => println!(
+            "tree size of {} {}",
+            head.tree_size.bold(),
+            head.root_hash.italic().dimmed(),
+        ),
+    }
     Ok(())
 }
 
-async fn entries(client: &Client, url: &str, start: u64, end: u64) -> Result<()> {
+async fn entries(client: &Client, endpoint: &LogEndpoint, start: u64, end: u64) -> Result<()> {
     if end < start {
         bail!("end index {end} is before start index {start}");
     }
 
     let results = client
-        .get_entries(url, start, end)
+        .get_entries(endpoint, start, end)
         .await
         .context("unable to retrieve entries")?;
 
@@ -250,9 +254,9 @@ async fn entries(client: &Client, url: &str, start: u64, end: u64) -> Result<()>
             "{}. {} - {} certificates",
             index.green().bold(),
             entry.timestamp,
-            entry.certificates.0.len()
+            entry.certificates.len()
         );
-        for cert in &entry.certificates.0 {
+        for cert in &entry.certificates {
             println!("  {}", cert.serial.dimmed());
             println!("  - subject: {}", cert.subject.purple().bold());
             println!("  - issuer: {}", cert.issuer.cyan().bold());
@@ -268,7 +272,6 @@ async fn entries(client: &Client, url: &str, start: u64, end: u64) -> Result<()>
         domains.extend(
             entry
                 .certificates
-                .0
                 .into_iter()
                 .flat_map(|cert| cert.subject_alt_names),
         );
@@ -318,8 +321,8 @@ fn select_operator(state: &mut State, index: usize) -> Result<()> {
         .operators
         .get(index)
         .with_context(|| format!("operator index {index} is out of range"))?;
-    if operator.rfc6962_logs().next().is_none() {
-        bail!("{} has no rfc6962 logs", operator.name());
+    if operator.logs.is_empty() {
+        bail!("{} has no logs", operator.name());
     }
     if index != state.operator_index {
         state.log_index = 0;
@@ -330,7 +333,7 @@ fn select_operator(state: &mut State, index: usize) -> Result<()> {
 }
 
 fn select_log(state: &mut State, index: usize) -> Result<()> {
-    let len = state.operator().rfc6962_logs().count();
+    let len = state.operator().logs.len();
     if index >= len {
         bail!("log index {index} is out of range ({len} available)");
     }

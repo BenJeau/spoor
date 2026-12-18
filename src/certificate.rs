@@ -1,8 +1,26 @@
-use base64::{Engine, prelude::BASE64_STANDARD};
+use anyhow::Context;
 use jiff::Timestamp;
-use x509_parser::{certificate::X509Certificate, extensions::GeneralName, pem::Pem};
+use x509_parser::{certificate::X509Certificate, extensions::GeneralName};
 
-use super::utils::bytes_to_u24;
+use crate::cursor::Cursor;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntryKind {
+    X509,
+    Precert,
+}
+
+impl TryFrom<u16> for EntryKind {
+    type Error = anyhow::Error;
+
+    fn try_from(value: u16) -> Result<Self, Self::Error> {
+        match value {
+            0 => Ok(Self::X509),
+            1 => Ok(Self::Precert),
+            _ => Err(anyhow::anyhow!("Unknown log entry kind: {value}")),
+        }
+    }
+}
 
 #[derive(Debug)]
 pub struct Certificate {
@@ -18,6 +36,21 @@ pub struct Certificate {
 }
 
 impl Certificate {
+    pub fn from_der(data: &[u8]) -> anyhow::Result<Self> {
+        let (_, cert) = x509_parser::parse_x509_certificate(data)?;
+        Self::new(cert)
+    }
+
+    pub fn parse_chain(data: &[u8]) -> anyhow::Result<Vec<Self>> {
+        let mut cursor = Cursor::new(data);
+        let mut certificates = Vec::new();
+        while !cursor.is_empty() {
+            let cert_der = cursor.read_u24_vec().context("certificate chain entry")?;
+            certificates.push(Self::from_der(cert_der)?);
+        }
+        Ok(certificates)
+    }
+
     pub fn new(cert: X509Certificate<'_>) -> anyhow::Result<Self> {
         let subject = cert.subject().to_string();
         let subject_alt_names = cert
@@ -40,7 +73,7 @@ impl Certificate {
                             GeneralName::OtherName(..) => todo!(),
                             GeneralName::X400Address(_) => todo!(),
                             GeneralName::EDIPartyName(_) => todo!(),
-                            GeneralName::Invalid(tag, items) => todo!(),
+                            GeneralName::Invalid(_tag, _items) => todo!(),
                         })
                     })
                     .collect()
@@ -78,46 +111,10 @@ impl Certificate {
     }
 }
 
-#[derive(Debug, Default)]
-pub struct Certificates(pub Vec<Certificate>);
-
-impl Certificates {
-    pub fn parse(data: &[u8]) -> anyhow::Result<Self> {
-        let encoded_data = BASE64_STANDARD.encode(data);
-        let cert =
-            format!("-----BEGIN CERTIFICATE-----\n{encoded_data}\n-----END CERTIFICATE-----");
-
-        Pem::iter_from_buffer(cert.as_bytes())
-            .try_fold(vec![], |mut certificates, pem| {
-                certificates.push(Certificate::new(pem?.parse_x509()?)?);
-                Ok(certificates)
-            })
-            .map(Self)
-    }
-
-    pub fn parse_chain(data: &[u8]) -> anyhow::Result<Self> {
-        let (mut certificates, mut rest) = Self::parse_chain_section(data)?;
-
-        while !rest.is_empty() {
-            let data = Self::parse_chain_section(rest)?;
-            certificates.0.extend(data.0.0);
-            rest = data.1;
-        }
-
-        Ok(certificates)
-    }
-
-    pub fn parse_chain_section(data: &[u8]) -> anyhow::Result<(Self, &[u8])> {
-        let size = bytes_to_u24(data[..3].try_into()?) as usize;
-        let cert_data = &data[3..(3 + size)];
-        let rest = &data[(3 + size)..];
-
-        Ok((Self::parse(cert_data)?, rest))
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use x509_parser::pem::Pem;
+
     use super::*;
 
     #[test]
@@ -156,12 +153,10 @@ tOl3DRtKvXT/FWjebbs1Geeer3CUwqw=
             Pem::iter_from_buffer(CERT.as_bytes()).fold(vec![], |mut certificates, pem| {
                 let pem = pem.unwrap();
                 let x509_cert = pem.parse_x509().unwrap();
-                dbg!(&x509_cert);
-
                 certificates.push(Certificate::new(x509_cert).unwrap());
                 certificates
             });
 
-        dbg!(pem_cert);
+        assert_eq!(pem_cert.len(), 1);
     }
 }
