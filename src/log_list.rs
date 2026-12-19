@@ -44,7 +44,7 @@ pub struct CatalogOperator {
     pub logs: Vec<MergedLog>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum LogEndpoint {
     Rfc6962 {
         url: String,

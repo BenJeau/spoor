@@ -7,6 +7,8 @@ edition = "2024"
 anyhow = "1.0.104"
 base64 = "0.23.1"
 crossterm = "0.29.0"
+gpui = { package = "gpui-fast", version = "0.1.23", features = ["profiler"] }
+gpui_platform = { package = "gpui-fast-platform", version = "0.1.23", features = ["runtime_shaders", "font-kit"] }
 jiff = { version = "0.2.39", features = ["serde"] }
 owo-colors = "4.4.0"
 reqwest = { version = "0.13.5", features = ["json", "gzip"] }
