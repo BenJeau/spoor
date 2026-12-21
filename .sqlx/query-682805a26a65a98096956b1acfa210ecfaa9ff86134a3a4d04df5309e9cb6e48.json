@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            UPDATE log_progress\n            SET next_index = MAX(log_progress.next_index, ?2),\n                tree_size = MAX(log_progress.tree_size, ?3),\n                last_error = NULL,\n                status = CASE\n                    WHEN logs.final_tree_size IS NOT NULL\n                         AND MAX(log_progress.next_index, ?2) >= logs.final_tree_size\n                    THEN 'done'\n                    ELSE 'active'\n                END,\n                updated_at = ?4\n            FROM logs\n            WHERE log_progress.log_id = ?1\n              AND logs.log_id = log_progress.log_id\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "682805a26a65a98096956b1acfa210ecfaa9ff86134a3a4d04df5309e9cb6e48"
+}

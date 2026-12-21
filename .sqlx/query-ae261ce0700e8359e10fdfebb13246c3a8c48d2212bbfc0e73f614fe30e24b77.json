@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "\n                INSERT INTO operators (name, chrome_name, apple_name, emails_json)\n                VALUES (?1, ?2, ?3, ?4)\n                ON CONFLICT(name) DO UPDATE SET\n                    chrome_name = excluded.chrome_name,\n                    apple_name = excluded.apple_name,\n                    emails_json = excluded.emails_json\n                RETURNING id\n                ",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "operators",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ae261ce0700e8359e10fdfebb13246c3a8c48d2212bbfc0e73f614fe30e24b77"
+}

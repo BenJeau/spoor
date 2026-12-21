@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            DELETE FROM operators\n            WHERE NOT EXISTS (\n                SELECT 1 FROM logs WHERE logs.operator_id = operators.id\n            )\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": []
+  },
+  "hash": "82e93368da3b961721a7d0757c453c52efda29b46064b467b41da7bd19261685"
+}

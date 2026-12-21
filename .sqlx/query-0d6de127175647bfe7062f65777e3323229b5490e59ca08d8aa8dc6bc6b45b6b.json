@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            INSERT OR IGNORE INTO log_progress (log_id, updated_at)\n            SELECT log_id, ?1 FROM logs\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "0d6de127175647bfe7062f65777e3323229b5490e59ca08d8aa8dc6bc6b45b6b"
+}

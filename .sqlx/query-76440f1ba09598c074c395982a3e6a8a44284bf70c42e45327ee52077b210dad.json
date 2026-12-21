@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            UPDATE log_progress\n            SET status = 'error',\n                last_error = ?2,\n                updated_at = ?3\n            WHERE log_id = ?1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "76440f1ba09598c074c395982a3e6a8a44284bf70c42e45327ee52077b210dad"
+}

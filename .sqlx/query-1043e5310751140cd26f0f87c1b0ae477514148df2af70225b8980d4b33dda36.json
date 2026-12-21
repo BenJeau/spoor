@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n                    INSERT INTO logs (\n                        log_id, operator_id, key, kind, url, submission_url, description,\n                        chrome_state, apple_state, temporal_start, temporal_end,\n                        final_tree_size, chrome_json, apple_json, updated_at\n                    )\n                    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)\n                    ON CONFLICT(log_id) DO UPDATE SET\n                        operator_id = excluded.operator_id,\n                        key = excluded.key,\n                        kind = excluded.kind,\n                        url = excluded.url,\n                        submission_url = excluded.submission_url,\n                        description = excluded.description,\n                        chrome_state = excluded.chrome_state,\n                        apple_state = excluded.apple_state,\n                        temporal_start = excluded.temporal_start,\n                        temporal_end = excluded.temporal_end,\n                        final_tree_size = COALESCE(excluded.final_tree_size, logs.final_tree_size),\n                        chrome_json = excluded.chrome_json,\n                        apple_json = excluded.apple_json,\n                        updated_at = excluded.updated_at\n                    ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 15
+    },
+    "nullable": []
+  },
+  "hash": "1043e5310751140cd26f0f87c1b0ae477514148df2af70225b8980d4b33dda36"
+}

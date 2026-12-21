@@ -4,6 +4,7 @@ mod client;
 mod cursor;
 mod log_list;
 mod rfc6962;
+mod store;
 mod tiled;
 
 #[tokio::main]

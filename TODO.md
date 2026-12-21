@@ -11,7 +11,7 @@
 - [ ] Backfill one frozen log first (e.g. Sectigo Mammoth2026h2), then static tiles, then the billion-entry logs
   - [ ] Query original CT API logs
   - [ ] Query new static/tiled logs
-- [ ] Keep progress in Sqlite/PostgreSQL: leaf index and last tree size per log
+- [x] Keep progress in Sqlite/PostgreSQL: leaf index and last tree size per log
 - [ ] Tail usable logs after the backfill; a read-only log is done at its final tree size
 - [ ] Store each leaf in ClickHouse (log, index, fingerprint, precert or final)
 - [ ] Reconcile precerts, final certs, and exact dupes into an issuance keyed by issuer and serial

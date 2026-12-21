@@ -1,0 +1,86 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            SELECT source, version, log_list_timestamp, is_all_logs, asset_version, asset_version_v2\n            FROM list_meta\n            ",
+  "describe": {
+    "columns": [
+      {
+        "name": "source",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "list_meta",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "name": "version",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "list_meta",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "name": "log_list_timestamp",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "list_meta",
+            "name": "log_list_timestamp"
+          }
+        }
+      },
+      {
+        "name": "is_all_logs",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "list_meta",
+            "name": "is_all_logs"
+          }
+        }
+      },
+      {
+        "name": "asset_version",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "list_meta",
+            "name": "asset_version"
+          }
+        }
+      },
+      {
+        "name": "asset_version_v2",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "list_meta",
+            "name": "asset_version_v2"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "c9a4351868cd5912e3668435e2cd4eab29fb5f26636735a0d2344cf7ad6431d8"
+}

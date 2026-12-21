@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        INSERT INTO list_meta (\n            source, version, log_list_timestamp, is_all_logs, asset_version, asset_version_v2, synced_at\n        )\n        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)\n        ON CONFLICT(source) DO UPDATE SET\n            version = excluded.version,\n            log_list_timestamp = excluded.log_list_timestamp,\n            is_all_logs = excluded.is_all_logs,\n            asset_version = excluded.asset_version,\n            asset_version_v2 = excluded.asset_version_v2,\n            synced_at = excluded.synced_at\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "07e1f7abb48b3d0ea358f03030b2d484b71a2f82fb9ec8f551f30dcf1d695ef3"
+}

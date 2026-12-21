@@ -1,0 +1,122 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            SELECT p.log_id, l.kind, l.url, p.next_index, p.tree_size, l.final_tree_size,\n                   p.status, p.last_error, p.updated_at\n            FROM log_progress p\n            JOIN logs l ON l.log_id = p.log_id\n            ORDER BY p.log_id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "name": "log_id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "log_progress",
+            "name": "log_id"
+          }
+        }
+      },
+      {
+        "name": "kind",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "logs",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "url",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "logs",
+            "name": "url"
+          }
+        }
+      },
+      {
+        "name": "next_index",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "log_progress",
+            "name": "next_index"
+          }
+        }
+      },
+      {
+        "name": "tree_size",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "log_progress",
+            "name": "tree_size"
+          }
+        }
+      },
+      {
+        "name": "final_tree_size",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "logs",
+            "name": "final_tree_size"
+          }
+        }
+      },
+      {
+        "name": "status",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "log_progress",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "name": "last_error",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "log_progress",
+            "name": "last_error"
+          }
+        }
+      },
+      {
+        "name": "updated_at",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "log_progress",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "502a1ee7a4c8cb6c60959dfdc3cf13763b45e1366c2d32f6c78ad4877e23208d"
+}

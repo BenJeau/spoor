@@ -1,3 +1,6 @@
 /target
 
 log_list.json
+*.db
+*.db-wal
+*.db-shm

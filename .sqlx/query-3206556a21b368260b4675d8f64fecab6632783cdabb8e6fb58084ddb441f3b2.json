@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            UPDATE log_progress\n            SET tree_size = MAX(tree_size, ?2),\n                last_error = NULL,\n                status = CASE WHEN status = 'error' THEN 'active' ELSE status END,\n                updated_at = ?3\n            WHERE log_id = ?1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "3206556a21b368260b4675d8f64fecab6632783cdabb8e6fb58084ddb441f3b2"
+}
