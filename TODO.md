@@ -6,18 +6,19 @@
 - [x] Parse certificate data from that entry (precert and final)
 - [x] Fetch static issuer certificates by fingerprint
 
-2. Log traversal
+2. Storage & log traversal
 
+- [x] Keep progress in Sqlite/PostgreSQL: leaf index and last tree size per log
+- [ ] Set up ClickHouse connection and schema to store each leaf (log, index, fingerprint, precert or final)
+  - [ ] Compute certificate SHA-256 fingerprints during parsing
+  - [ ] Decide on domain indexing (e.g. store domains reversed for prefix/suffix search)
+- [ ] Rate-limit RFC 6962 fetches; identify the client on static fetches
+- [ ] Properly handle retries, timeouts, batching, and scaling
 - [ ] Backfill one frozen log first (e.g. Sectigo Mammoth2026h2), then static tiles, then the billion-entry logs
   - [ ] Query original CT API logs
   - [ ] Query new static/tiled logs
-- [x] Keep progress in Sqlite/PostgreSQL: leaf index and last tree size per log
 - [ ] Tail usable logs after the backfill; a read-only log is done at its final tree size
-- [ ] Store each leaf in ClickHouse (log, index, fingerprint, precert or final)
 - [ ] Reconcile precerts, final certs, and exact dupes into an issuance keyed by issuer and serial
-- [ ] Store domains reversed for prefix/suffix search (double check if needed)
-- [ ] Rate-limit RFC 6962 fetches; identify the client on static fetches
-- [ ] Properly handle retries, timeouts, scaling
 
 3. Data interaction
 
